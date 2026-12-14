@@ -147,7 +147,7 @@ describe("readPushRecipients (WP-09 routing)", () => {
       { profileId: "staff-1", role: "STAFF" },
       { profileId: "admin-1", role: "TENANT_ADMIN" },
     ]);
-    expect(result?.appointment).toEqual({ id: "appt-1", serviceName: "Saç kesimi", startAt: at, timeZone: "Europe/Istanbul" });
+    expect(result?.appointment).toEqual({ id: "appt-1", serviceName: "Saç kesimi", startAt: at, timeZone: "Europe/Istanbul", confirmed: false });
     expect(findMany.mock.calls[0][0].where.tenantId).toBe("tenant-a");
     expect(appointmentFind.mock.calls[0][0].where).toEqual({ tenantId_id: { tenantId: "tenant-a", id: "appt-1" } });
     expect(JSON.stringify(appointmentFind.mock.calls[0][0].select)).not.toMatch(/customer|phone|email|displayName/i);

@@ -9,18 +9,18 @@ type Tx = PrismaTenantTransactionClient & {
       where: { id: string };
       select: {
         name: true; contactPhone: true; status: true; timezone: true; legalName: true; legalAddress: true; kvkkContactEmail: true;
-        publicAddress: true; mapsUrl: true;
+        publicAddress: true; mapsUrl: true; autoConfirmBookings: true;
       };
     }): Promise<{
       name: string; contactPhone: string | null; status: string; timezone: string;
       legalName: string | null; legalAddress: string | null; kvkkContactEmail: string | null;
-      publicAddress: string | null; mapsUrl: string | null;
+      publicAddress: string | null; mapsUrl: string | null; autoConfirmBookings: boolean;
     } | null>;
     updateMany(args: {
       where: { id: string };
       data: {
         name: string; contactPhone: string | null; legalName?: string | null; legalAddress?: string | null; kvkkContactEmail?: string | null;
-        publicAddress?: string | null; mapsUrl?: string | null;
+        publicAddress?: string | null; mapsUrl?: string | null; autoConfirmBookings?: boolean;
       };
     }): Promise<{ count: number }>;
   };
@@ -35,7 +35,7 @@ export function createPrismaTenantSettingsRepository(prisma: PrismaTenantClient)
           where: { id: tenantContext.tenantId },
           select: {
             name: true, contactPhone: true, status: true, timezone: true, legalName: true, legalAddress: true, kvkkContactEmail: true,
-            publicAddress: true, mapsUrl: true,
+            publicAddress: true, mapsUrl: true, autoConfirmBookings: true,
           },
         }),
       );
@@ -44,6 +44,8 @@ export function createPrismaTenantSettingsRepository(prisma: PrismaTenantClient)
         name: tenant.name, contactPhone: tenant.contactPhone ?? null, status: tenant.status, timezone: tenant.timezone,
         legal: { legalName: tenant.legalName ?? null, legalAddress: tenant.legalAddress ?? null, kvkkContactEmail: tenant.kvkkContactEmail ?? null },
         location: { publicAddress: tenant.publicAddress ?? null, mapsUrl: tenant.mapsUrl ?? null },
+        // A missing column value reads as the schema default (true).
+        autoConfirmBookings: tenant.autoConfirmBookings !== false,
       };
     },
 
@@ -60,6 +62,7 @@ export function createPrismaTenantSettingsRepository(prisma: PrismaTenantClient)
               ...(input.kvkkContactEmail !== undefined ? { kvkkContactEmail: input.kvkkContactEmail } : {}),
               ...(input.publicAddress !== undefined ? { publicAddress: input.publicAddress } : {}),
               ...(input.mapsUrl !== undefined ? { mapsUrl: input.mapsUrl } : {}),
+              ...(input.autoConfirmBookings !== undefined ? { autoConfirmBookings: input.autoConfirmBookings } : {}),
             },
           }),
         );

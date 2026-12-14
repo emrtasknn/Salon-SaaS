@@ -31,7 +31,7 @@ export type PublicBookingRepository = Readonly<{
       /** Required when whatsappOptIn is true. */
       shownOptInHash?: string | null;
     }>,
-  ): Promise<{ status: "created"; appointmentId: string } | "slot_unavailable" | "invalid_resource" | "tenant_inactive" | "tenant_legal_incomplete" | "notice_stale" | "persistence_failure">;
+  ): Promise<{ status: "created"; appointmentId: string; appointmentStatus: "PENDING" | "CONFIRMED" } | "slot_unavailable" | "invalid_resource" | "tenant_inactive" | "tenant_legal_incomplete" | "notice_stale" | "persistence_failure">;
 }>;
 
 /** Caps equal the AppointmentContact VARCHAR columns. */
@@ -84,7 +84,7 @@ export function createPublicBooking(repository: PublicBookingRepository) {
         shownNoticeHash: noticeHash, shownOptInHash: typeof optInHash === "string" ? optInHash : null,
       });
       if (typeof result === "object" && result.status === "created") {
-        return { status: "created" as const, appointmentId: result.appointmentId, accessToken: token };
+        return { status: "created" as const, appointmentId: result.appointmentId, appointmentStatus: result.appointmentStatus, accessToken: token };
       }
       if (result === "slot_unavailable") return { status: "SLOT_UNAVAILABLE" as const };
       if (result === "invalid_resource") return { status: "INVALID_RESOURCE" as const };

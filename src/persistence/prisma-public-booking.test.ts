@@ -32,7 +32,7 @@ function makeTransaction(overrides: Readonly<{
     $executeRaw: vi.fn().mockResolvedValue(0),
     $queryRaw: vi.fn().mockResolvedValue(tenantStatus === null ? [] : [{ status: tenantStatus }]),
     tenantMembership: { findUnique: vi.fn() },
-    tenant: { findUnique: vi.fn().mockResolvedValue({ ...legalTenant, ...(overrides.tenant ?? {}) }) },
+    tenant: { findUnique: vi.fn().mockResolvedValue({ ...legalTenant, autoConfirmBookings: false, ...(overrides.tenant ?? {}) }) },
     workingHours: { findMany: vi.fn().mockResolvedValue([{ id: "wh", tenantId: "tenant-a", dayOfWeek: 1, openMinute: 540, closeMinute: 1080 }]) },
     staffService: { findMany: vi.fn().mockResolvedValue([]) },
     service: {
@@ -68,10 +68,33 @@ const validInput = {
   accessTokenHash: "a".repeat(64),
 };
 
+describe("public booking auto-confirm (owner decision 2026-12-14)", () => {
+  it("creates a CONFIRMED appointment when the tenant auto-confirms bookings", async () => {
+    const transaction = makeTransaction({ tenant: { autoConfirmBookings: true } });
+    await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, validInput))
+      .resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "CONFIRMED" });
+    expect(transaction.appointment.create.mock.calls[0][0].data.status).toBe("CONFIRMED");
+  });
+
+  it("keeps the manual approval flow (PENDING) when auto-confirm is off", async () => {
+    const transaction = makeTransaction({ tenant: { autoConfirmBookings: false } });
+    await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, validInput))
+      .resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "PENDING" });
+    expect(transaction.appointment.create.mock.calls[0][0].data.status).toBe("PENDING");
+  });
+
+  it("does not create anything for a rejected slot even when auto-confirm is on", async () => {
+    const transaction = makeTransaction({ tenant: { autoConfirmBookings: true } });
+    transaction.appointment.findMany.mockResolvedValue([{ id: "x", tenantId: "tenant-a", staffId: "staff-a", serviceId: "svc-a", customerProfileId: "p", startAt: validInput.startAt, endAt: new Date(validInput.startAt.getTime() + 3_600_000), status: "CONFIRMED" }]);
+    await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, validInput)).resolves.toBe("slot_unavailable");
+    expect(transaction.appointment.create).not.toHaveBeenCalled();
+  });
+});
+
 describe("public booking repository", () => {
   it("uses tenant context, advisory lock and creates a pending appointment", async () => {
     const transaction = makeTransaction();
-    await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a" });
+    await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "PENDING" });
     expect(transaction.$executeRaw).toHaveBeenCalled();
   });
 
@@ -126,7 +149,7 @@ describe("public booking repository", () => {
     transaction.appointment.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([existingAppointment]);
 
     const repository = createPrismaPublicBookingRepository(makePrisma(transaction));
-    await expect(repository.create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a" });
+    await expect(repository.create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "PENDING" });
     await expect(repository.create({ tenantId: "tenant-a" as never }, {
       ...validInput,
       startAt: new Date(validInput.startAt.getTime() + 15 * 60_000),
@@ -215,7 +238,7 @@ describe("public booking repository", () => {
     transaction.appointment.findMany.mockResolvedValueOnce(inactiveAppointments);
 
     const repository = createPrismaPublicBookingRepository(makePrisma(transaction));
-    await expect(repository.create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a" });
+    await expect(repository.create({ tenantId: "tenant-a" as never }, validInput)).resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "PENDING" });
     expect(transaction.appointment.create).toHaveBeenCalledOnce();
   });
 
@@ -398,7 +421,7 @@ describe("public booking multi-service (owner decision 2026-11-06)", () => {
     transaction.service.findMany.mockResolvedValue([{ id: "svc-b", durationMinutes: 30, bufferMinutes: 0, active: true }]);
 
     await expect(createPrismaPublicBookingRepository(makePrisma(transaction)).create({ tenantId: "tenant-a" as never }, { ...validInput, extraServiceIds: ["svc-b"] }))
-      .resolves.toEqual({ status: "created", appointmentId: "a" });
+      .resolves.toEqual({ status: "created", appointmentId: "a", appointmentStatus: "PENDING" });
 
     // 60 + 15 (svc-a) + 30 + 0 (svc-b) = 105 minutes.
     const created = transaction.appointment.create.mock.calls[0][0].data;

@@ -11,6 +11,7 @@ type Tx = PrismaTenantTransactionClient & {
   tenant: { findUnique(args: { where: { id: string } }): Promise<{ id: string; timezone: string; name: string } | null> };
   appointment: { findUnique(args: { where: { tenantId_id: { tenantId: string; id: string } }; include: unknown }): Promise<{
     startAt: Date;
+    status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "COMPLETED";
     customerProfile: { id: string; displayName: string; phone: string | null };
     staff: { profile: { id: string; displayName: string; phone: string | null } };
     service: { name: string };
@@ -75,10 +76,20 @@ export function createPrismaNotificationRepository(prisma: PrismaTenantClient): 
         const salon = tenant.name;
 
         if (eventType === "APPOINTMENT_CREATED") {
-          const staffBody = `${salon}: yeni randevu talebi: ${customer.displayName} — ${serviceName} — ${time}. Onay bekliyor.`;
+          // Owner decision 2026-12-14: an auto-confirmed booking (created CONFIRMED) tells staff/admins
+          // "new appointment" and gives the customer the confirmed message; PENDING keeps the request texts.
+          // "appointment-booked-staff" needs its own Meta template (WHATSAPP_TEMPLATES_JSON); until then
+          // the provider rejects it with WHATSAPP_TEMPLATE_NOT_CONFIGURED (a FAILED delivery).
+          const autoConfirmed = appointment.status === "CONFIRMED";
+          const staffBody = autoConfirmed
+            ? `${salon}: yeni randevu: ${customer.displayName} — ${serviceName} — ${time}.`
+            : `${salon}: yeni randevu talebi: ${customer.displayName} — ${serviceName} — ${time}. Onay bekliyor.`;
+          const staffTemplateKey = autoConfirmed ? "appointment-booked-staff" : "appointment-created-staff";
           const staffParameters = [salon, customer.displayName, serviceName, time];
-          const staffRecipient: NotificationRecipient = { profileId: staff.profileId, displayName: staff.displayName, phone: staff.phone, templateKey: "appointment-created-staff", body: staffBody, templateParameters: staffParameters };
-          const customerRecipient: NotificationRecipient | null = customer.phone === null ? null : { profileId: customer.profileId, displayName: customer.displayName, phone: customer.phone, templateKey: "appointment-created-customer", body: `${salon}: randevu talebiniz oluşturuldu ve onay bekliyor. ${serviceName} — ${time}.`, templateParameters: [salon, serviceName, time, staff.displayName] };
+          const staffRecipient: NotificationRecipient = { profileId: staff.profileId, displayName: staff.displayName, phone: staff.phone, templateKey: staffTemplateKey, body: staffBody, templateParameters: staffParameters };
+          const customerRecipient: NotificationRecipient | null = customer.phone === null ? null : autoConfirmed
+            ? { profileId: customer.profileId, displayName: customer.displayName, phone: customer.phone, templateKey: "appointment-confirmed-customer", body: `${salon}: randevunuz onaylandı. ${serviceName} — ${time} — ${staff.displayName}.`, templateParameters: [salon, serviceName, time, staff.displayName] }
+            : { profileId: customer.profileId, displayName: customer.displayName, phone: customer.phone, templateKey: "appointment-created-customer", body: `${salon}: randevu talebiniz oluşturuldu ve onay bekliyor. ${serviceName} — ${time}.`, templateParameters: [salon, serviceName, time, staff.displayName] };
           // Tenant id comes from the trusted server context; explicit filter is defence in depth on top of RLS.
           const adminMemberships = await tx.tenantMembership.findMany({
             where: { tenantId: tenantContext.tenantId, role: "TENANT_ADMIN" },
@@ -87,7 +98,7 @@ export function createPrismaNotificationRepository(prisma: PrismaTenantClient): 
           });
           const admins: NotificationRecipient[] = adminMemberships
             .filter((membership) => membership.profile.phone !== null && membership.profile.phone.trim() !== "")
-            .map((membership) => ({ profileId: membership.profile.id, displayName: membership.profile.displayName, phone: membership.profile.phone, templateKey: "appointment-created-staff", body: staffBody, templateParameters: [...staffParameters] }));
+            .map((membership) => ({ profileId: membership.profile.id, displayName: membership.profile.displayName, phone: membership.profile.phone, templateKey: staffTemplateKey, body: staffBody, templateParameters: [...staffParameters] }));
           return dedupeRecipients({ staff: staffRecipient, customer: customerRecipient, admins });
         }
 
@@ -196,6 +207,7 @@ type PushRoutingTx = PrismaTenantTransactionClient & {
   appointment: { findUnique(args: { where: { tenantId_id: { tenantId: string; id: string } }; select: unknown }): Promise<{
     id: string;
     startAt: Date;
+    status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "COMPLETED";
     service: { name: string };
     staff: { profileId: string; status: "ACTIVE" | "INACTIVE" };
   } | null> };
@@ -219,7 +231,7 @@ export async function readPushRecipients(
   return withPrismaTenantContext(prisma, tenantContext, async (tx: PushRoutingTx) => {
     const appointment = await tx.appointment.findUnique({
       where: { tenantId_id: { tenantId: tenantContext.tenantId, id: appointmentId } },
-      select: { id: true, startAt: true, service: { select: { name: true } }, staff: { select: { profileId: true, status: true } } },
+      select: { id: true, startAt: true, status: true, service: { select: { name: true } }, staff: { select: { profileId: true, status: true } } },
     });
     if (!appointment) return null;
     const tenant = await tx.tenant.findUnique({ where: { id: tenantContext.tenantId }, select: { timezone: true } });
@@ -236,7 +248,7 @@ export async function readPushRecipients(
     const adminProfileIds = memberships.filter((membership) => membership.role === "TENANT_ADMIN").map((membership) => membership.profileId);
     const staffHasMembership = memberships.some((membership) => membership.profileId === appointment.staff.profileId);
     return {
-      appointment: { id: appointment.id, serviceName: appointment.service.name, startAt: appointment.startAt, timeZone: tenant.timezone },
+      appointment: { id: appointment.id, serviceName: appointment.service.name, startAt: appointment.startAt, timeZone: tenant.timezone, confirmed: appointment.status === "CONFIRMED" },
       recipients: selectPushRecipients({
         assignedStaff: { profileId: appointment.staff.profileId, status: appointment.staff.status, hasMembership: staffHasMembership },
         adminProfileIds,

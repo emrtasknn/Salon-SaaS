@@ -60,7 +60,7 @@ describe("submitBooking", () => {
     // Client-supplied extra tenant fields must not influence the tenant context.
     const result = await submitBooking({ ...input, tenantId: "tenant-from-client" } as typeof input);
 
-    expect(result).toEqual({ status: "created", appointmentId: "appt-1", statusPath: `/salon-a/randevu/${RAW_TOKEN}` });
+    expect(result).toEqual({ status: "created", appointmentId: "appt-1", statusPath: `/salon-a/randevu/${RAW_TOKEN}`, confirmed: false });
     expect(vitrinLoad).toHaveBeenCalledWith("salon-a");
     expect(bookingCreate).toHaveBeenCalledTimes(1);
     expect(bookingCreate.mock.calls[0][0]).toBe(vitrinTenantContext);
@@ -84,13 +84,24 @@ describe("submitBooking", () => {
     expect(JSON.stringify(publishAppointmentNotification.mock.calls)).not.toContain(RAW_TOKEN);
   });
 
+  it("reports confirmed: true for an auto-confirmed booking and still publishes APPOINTMENT_CREATED once (owner decision 2026-12-14)", async () => {
+    vitrinLoad.mockResolvedValue({ status: "ok", active: true, legalReady: true, tenantContext: vitrinTenantContext });
+    bookingCreate.mockResolvedValue({ status: "created", appointmentId: "appt-1", appointmentStatus: "CONFIRMED", accessToken: RAW_TOKEN });
+
+    const result = await submitBooking(input);
+
+    expect(result).toEqual({ status: "created", appointmentId: "appt-1", statusPath: `/salon-a/randevu/${RAW_TOKEN}`, confirmed: true });
+    expect(publishAppointmentNotification).toHaveBeenCalledTimes(1);
+    expect(publishAppointmentNotification).toHaveBeenCalledWith(vitrinTenantContext, "appt-1", "APPOINTMENT_CREATED");
+  });
+
   it("URL-encodes the slug in statusPath and does not expose the raw accessToken field", async () => {
     vitrinLoad.mockResolvedValue({ status: "ok", active: true, legalReady: true, tenantContext: vitrinTenantContext });
     bookingCreate.mockResolvedValue({ status: "created", appointmentId: "appt-2", accessToken: RAW_TOKEN });
 
     const result = await submitBooking({ ...input, slug: "salon a/../x" });
 
-    expect(result).toEqual({ status: "created", appointmentId: "appt-2", statusPath: `/salon%20a%2F..%2Fx/randevu/${RAW_TOKEN}` });
+    expect(result).toEqual({ status: "created", appointmentId: "appt-2", statusPath: `/salon%20a%2F..%2Fx/randevu/${RAW_TOKEN}`, confirmed: false });
     expect(result).not.toHaveProperty("accessToken");
   });
 
@@ -219,7 +230,7 @@ describe("submitBooking rate limiting (WP-5)", () => {
 
     const result = await submitBooking(input);
 
-    expect(result).toEqual({ status: "created", appointmentId: "appt-2", statusPath: "/salon-a/randevu/tok-2" });
+    expect(result).toEqual({ status: "created", appointmentId: "appt-2", statusPath: "/salon-a/randevu/tok-2", confirmed: false });
     expect(checkRateLimit.mock.invocationCallOrder[0]).toBeLessThan(bookingCreate.mock.invocationCallOrder[0]);
     expect(publishAppointmentNotification).toHaveBeenCalledWith(vitrinTenantContext, "appt-2", "APPOINTMENT_CREATED");
   });
@@ -252,7 +263,7 @@ describe("submitBooking with \"Fark etmez\" (owner decision 2026-11-06)", () => 
     });
     expect(bookingCreate).toHaveBeenCalledTimes(1);
     expect(bookingCreate.mock.calls[0][1].staffId).toBe("staff-b");
-    expect(result).toEqual({ status: "created", appointmentId: "appt-any", statusPath: `/salon-a/randevu/${RAW_TOKEN}`, staffDisplayName: "Burak" });
+    expect(result).toEqual({ status: "created", appointmentId: "appt-any", statusPath: `/salon-a/randevu/${RAW_TOKEN}`, confirmed: false, staffDisplayName: "Burak" });
     expect(publishAppointmentNotification).toHaveBeenCalledWith(vitrinTenantContext, "appt-any", "APPOINTMENT_CREATED");
   });
 

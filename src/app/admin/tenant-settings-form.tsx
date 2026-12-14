@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { field } from "../_ui/styles";
+import { checkboxClassName, field } from "../_ui/styles";
 import type { TenantLegalErrorCode, TenantLegalFields } from "../legal-consent-contract";
 import { updateTenantSettingsAction } from "./settings-actions";
 import { haptic } from "@/lib/haptics";
@@ -18,6 +18,8 @@ type TenantSettingsView = Readonly<{
   legal: TenantLegalFields;
   /** Customer-facing address + optional maps share link (public "Yol tarifi al" link). */
   location: Readonly<{ publicAddress: string | null; mapsUrl: string | null }>;
+  /** Owner decision 2026-12-14: online bookings are confirmed without manual approval. Absent = true. */
+  autoConfirmBookings?: boolean;
 }>;
 
 const legalErrorMessages: Record<TenantLegalErrorCode, string> = {
@@ -33,6 +35,7 @@ const errorMessages: Record<string, string> = {
   FORBIDDEN: "Bu işlem için yetkiniz yok.",
   PERSISTENCE_FAILURE: "Ayarlar kaydedilemedi. Lütfen tekrar deneyin.",
   INVALID_PUBLIC_ADDRESS: "İşletme adresini kontrol edin (en fazla 300 karakter).",
+  INVALID_AUTO_CONFIRM: "Randevu onayı ayarı kaydedilemedi. Sayfayı yenileyip tekrar deneyin.",
   INVALID_MAPS_URL:
     "Harita bağlantısı geçersiz. Google Haritalar veya Apple Haritalar'daki Paylaş bağlantısını yapıştırın.",
   ...legalErrorMessages,
@@ -53,6 +56,7 @@ export function TenantSettingsForm({ settings, canEdit = false }: { settings: Te
   const legal = settings.legal;
   const location = settings.location;
   const legalComplete = Boolean(legal.legalName && legal.legalAddress && legal.kvkkContactEmail);
+  const autoConfirm = settings.autoConfirmBookings !== false;
 
   return (
     <section
@@ -75,7 +79,7 @@ export function TenantSettingsForm({ settings, canEdit = false }: { settings: Te
       </div>
 
       <form
-        key={`${settings.name}|${settings.contactPhone ?? ""}|${legal.legalName ?? ""}|${legal.legalAddress ?? ""}|${legal.kvkkContactEmail ?? ""}|${location.publicAddress ?? ""}|${location.mapsUrl ?? ""}`}
+        key={`${settings.name}|${settings.contactPhone ?? ""}|${legal.legalName ?? ""}|${legal.legalAddress ?? ""}|${legal.kvkkContactEmail ?? ""}|${location.publicAddress ?? ""}|${location.mapsUrl ?? ""}|${autoConfirm ? "auto" : "manual"}`}
         className="mt-4 grid gap-4 sm:grid-cols-2"
         action={(formData) =>
           startTransition(async () => {
@@ -138,6 +142,26 @@ export function TenantSettingsForm({ settings, canEdit = false }: { settings: Te
             Örn. +905551234567. Müşteriler işletme sayfasında bu numaraya WhatsApp&apos;tan yazabilir. Boş bırakırsanız WhatsApp bağlantısı gösterilmez.
           </p>
         </div>
+
+        <fieldset className="space-y-2 border-t border-separator pt-4 sm:col-span-2" aria-describedby="tenant-auto-confirm-help">
+          <legend className="text-base font-semibold">Randevu onayı</legend>
+          {canEdit ? <input type="hidden" name="autoConfirmBookingsField" value="1" /> : null}
+          <label htmlFor="tenant-auto-confirm" className="flex min-h-11 items-center gap-3 text-sm font-medium">
+            <input
+              id="tenant-auto-confirm"
+              name="autoConfirmBookings"
+              type="checkbox"
+              defaultChecked={autoConfirm}
+              disabled={!canEdit}
+              className={checkboxClassName}
+            />
+            Online randevuları otomatik onayla
+          </label>
+          <p id="tenant-auto-confirm-help" className="text-xs text-ink-muted">
+            Açıkken müşteri boş bir saat seçtiğinde randevusu hemen onaylanır. Kapatırsanız her online randevu
+            &quot;Onay bekleyen&quot; listesine düşer ve sizin onaylamanız gerekir. Mevcut randevular değişmez.
+          </p>
+        </fieldset>
 
         <fieldset className="grid gap-4 border-t border-separator pt-4 sm:col-span-2 sm:grid-cols-2" aria-describedby="tenant-location-help">
           <legend className="text-base font-semibold">Konum</legend>

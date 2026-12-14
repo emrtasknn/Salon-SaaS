@@ -88,6 +88,8 @@ export async function updateTenantSettingsAction(formData: FormData): Promise<Te
         kvkkContactEmail: formData.get("kvkkContactEmail") ?? undefined,
         publicAddress: formData.get("publicAddress") ?? undefined,
         mapsUrl: formData.get("mapsUrl") ?? undefined,
+        // Checkbox: absent when unchecked, so a hidden marker says the field was on the form.
+        autoConfirmBookings: formData.get("autoConfirmBookingsField") === "1" ? formData.get("autoConfirmBookings") === "on" : undefined,
       }
       : { name: undefined, contactPhone: undefined };
     return await settingsService(context).update(context.identity, context.tenantContext, input);

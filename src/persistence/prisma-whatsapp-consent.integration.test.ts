@@ -194,6 +194,9 @@ describeDatabase("WhatsApp consent routing integration (WP-10)", () => {
     prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
     await seedTenant(tenantA);
     await seedTenant(tenantB);
+    // These cases cover the manual approval flow (PENDING bookings, "request" texts); the
+    // auto-confirm default (owner decision 2026-12-14) has its own case below.
+    await db().query('UPDATE "Tenant" SET "autoConfirmBookings" = false WHERE "id" = ANY($1::text[])', [[tenantA.tenantId, tenantB.tenantId]]);
   });
 
   afterAll(async () => {
@@ -266,6 +269,24 @@ describeDatabase("WhatsApp consent routing integration (WP-10)", () => {
       const customerSends = sent.filter((s) => s.templateKey === "appointment-created-customer");
       expect(customerSends).toEqual([{ to: "+905558222222", templateKey: "appointment-created-customer" }]);
       expect(sent.map((s) => s.to)).not.toContain(tenantA.customerPhone);
+    });
+  });
+
+  describe("auto-confirm (owner decision 2026-12-14)", () => {
+    it("an auto-confirmed public booking sends the confirmed texts: booked-staff to staff, confirmed-customer to the opted-in phone", async () => {
+      await db().query('UPDATE "Tenant" SET "autoConfirmBookings" = true WHERE "id" = $1', [tenantA.tenantId]);
+      try {
+        const booked = await bookPublic(tenantA, { email: `auto-${randomUUID()}@example.test`, phone: "+905558555555", optIn: true });
+        const status = await db().query('SELECT "status"::text AS "status" FROM "Appointment" WHERE "id" = $1', [booked.appointmentId]);
+        expect(status.rows).toEqual([{ status: "CONFIRMED" }]);
+        sent.length = 0;
+        await publish(tenantA, booked.appointmentId, "APPOINTMENT_CREATED");
+        const rows = await whatsAppRows(tenantA, booked.appointmentId);
+        expect(rows.map((r) => r.templateKey).sort()).toEqual(["appointment-booked-staff", "appointment-confirmed-customer"]);
+        expect(sent.filter((s) => s.templateKey === "appointment-confirmed-customer").map((s) => s.to)).toEqual(["+905558555555"]);
+      } finally {
+        await db().query('UPDATE "Tenant" SET "autoConfirmBookings" = false WHERE "id" = $1', [tenantA.tenantId]);
+      }
     });
   });
 

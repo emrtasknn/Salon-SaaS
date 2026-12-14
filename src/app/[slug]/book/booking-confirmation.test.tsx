@@ -36,6 +36,13 @@ describe("BookingConfirmation", () => {
     expect(html).toContain("Yeni randevu al");
   });
 
+  it("says the appointment is confirmed when the salon auto-confirms (owner decision 2026-12-14)", () => {
+    const html = renderToStaticMarkup(<BookingConfirmation summary={{ ...summary, confirmed: true }} onNewBooking={() => {}} />);
+    expect(html).toContain("Randevunuz onaylandı");
+    expect(html).not.toContain("Randevu talebiniz alındı");
+    expect(html).not.toContain("onayladığında size haber verilecek");
+  });
+
   it("hides the link block when there is no status link", () => {
     const html = renderToStaticMarkup(<BookingConfirmation summary={{ ...summary, statusUrl: "" }} onNewBooking={() => {}} />);
     expect(html).not.toContain("Randevu bağlantınız");

@@ -117,3 +117,29 @@ describe("loadTenantSettings (WP-07)", () => {
     expect(repositoryRead).not.toHaveBeenCalled();
   });
 });
+
+describe("updateTenantSettingsAction auto-confirm checkbox (owner decision 2026-12-14)", () => {
+  it("writes true when the form carries the field and the box is checked", async () => {
+    authenticatedAs("TENANT_ADMIN");
+    await expect(updateTenantSettingsAction(form({ name: "Salon", contactPhone: "", autoConfirmBookingsField: "1", autoConfirmBookings: "on" }))).resolves.toEqual({ ok: true });
+    expect(repositoryUpdate).toHaveBeenCalledWith(sessionTenant, { name: "Salon", contactPhone: null, autoConfirmBookings: true });
+  });
+
+  it("writes false when the form carries the field and the box is unchecked", async () => {
+    authenticatedAs("TENANT_ADMIN");
+    await expect(updateTenantSettingsAction(form({ name: "Salon", contactPhone: "", autoConfirmBookingsField: "1" }))).resolves.toEqual({ ok: true });
+    expect(repositoryUpdate).toHaveBeenCalledWith(sessionTenant, { name: "Salon", contactPhone: null, autoConfirmBookings: false });
+  });
+
+  it("leaves the setting unchanged when the form does not carry the field", async () => {
+    authenticatedAs("TENANT_ADMIN");
+    await updateTenantSettingsAction(form({ name: "Salon", contactPhone: "", autoConfirmBookings: "on" }));
+    expect(repositoryUpdate).toHaveBeenCalledWith(sessionTenant, { name: "Salon", contactPhone: null });
+  });
+
+  it("forbids STAFF from turning it off", async () => {
+    authenticatedAs("STAFF");
+    await expect(updateTenantSettingsAction(form({ name: "Salon", contactPhone: "", autoConfirmBookingsField: "1" }))).resolves.toEqual({ ok: false, code: "FORBIDDEN" });
+    expect(repositoryUpdate).not.toHaveBeenCalled();
+  });
+});

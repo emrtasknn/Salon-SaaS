@@ -16,6 +16,7 @@ type Tx = PrismaTenantTransactionClient & TenantStatusQueryTransaction & Closure
   tenant: { findUnique(args: { where: { id: string } }): Promise<{
     id: string; timezone: string; name: string; contactPhone: string | null;
     legalName: string | null; legalAddress: string | null; kvkkContactEmail: string | null;
+    autoConfirmBookings: boolean;
   } | null> };
   service: {
     findUnique(args: { where: { tenantId_id: { tenantId: string; id: string }; deletedAt: null } }): Promise<{ id: string; durationMinutes: number; bufferMinutes: number; active: boolean } | null>;
@@ -32,7 +33,7 @@ type Tx = PrismaTenantTransactionClient & TenantStatusQueryTransaction & Closure
   };
   appointment: {
     findMany(args: { where: { tenantId: string; staffId: string; startAt: { lt: Date }; endAt: { gt: Date } } }): Promise<Array<{ id: string; tenantId: string; staffId: string; serviceId: string; customerProfileId: string; startAt: Date; endAt: Date; status: "PENDING" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "COMPLETED" }>>;
-    create(args: { data: { tenantId: string; staffId: string; serviceId: string; customerProfileId: string; startAt: Date; endAt: Date; status: "PENDING" } }): Promise<{ id: string }>;
+    create(args: { data: { tenantId: string; staffId: string; serviceId: string; customerProfileId: string; startAt: Date; endAt: Date; status: "PENDING" | "CONFIRMED" } }): Promise<{ id: string }>;
   };
   appointmentAccessToken: {
     create(args: { data: { tenantId: string; appointmentId: string; tokenHash: string; expiresAt: Date }; select: { id: true } }): Promise<{ id: string }>;
@@ -111,7 +112,10 @@ export function createPrismaPublicBookingRepository(prisma: PrismaTenantClient):
           // input; the contact data entered for this booking lives in AppointmentContact (WP-10).
           let profile = await tx.profile.findUnique({ where: { tenantId_email: { tenantId: tenantContext.tenantId, email: input.email } } });
           if (!profile) profile = await tx.profile.create({ data: { tenantId: tenantContext.tenantId, displayName: input.displayName, email: input.email, phone: input.phone } });
-          const appointment = await tx.appointment.create({ data: { tenantId: tenantContext.tenantId, staffId: input.staffId, serviceId: input.serviceId, customerProfileId: profile.id, startAt: input.startAt, endAt, status: "PENDING" } });
+          // Owner decision 2026-12-14: read from the row locked FOR SHARE above, so a concurrent settings
+          // change waits for this tx. false keeps the manual approval flow (PENDING).
+          const appointmentStatus = tenant.autoConfirmBookings === true ? "CONFIRMED" as const : "PENDING" as const;
+          const appointment = await tx.appointment.create({ data: { tenantId: tenantContext.tenantId, staffId: input.staffId, serviceId: input.serviceId, customerProfileId: profile.id, startAt: input.startAt, endAt, status: appointmentStatus } });
           // Multi-service: the ordered list in the same tx (position 0 = serviceId). Single service: no rows.
           if (extraIds.length) {
             await tx.appointmentService.createMany({
@@ -137,7 +141,7 @@ export function createPrismaPublicBookingRepository(prisma: PrismaTenantClient):
             },
             select: { id: true },
           });
-          return { status: "created" as const, appointmentId: appointment.id };
+          return { status: "created" as const, appointmentId: appointment.id, appointmentStatus };
         });
       } catch { return "persistence_failure"; }
     },

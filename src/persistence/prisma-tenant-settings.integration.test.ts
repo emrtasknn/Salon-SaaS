@@ -211,8 +211,23 @@ describeDatabase("Tenant status / contact phone tenant isolation integration (WP
         // WP-10: legal keys absent from the update stay unchanged (NULL from seeding).
         legal: { legalName: null, legalAddress: null, kvkkContactEmail: null },
         location: { publicAddress: null, mapsUrl: null },
+        // Owner decision 2026-12-14: column default.
+        autoConfirmBookings: true,
       });
       await expect(repository.read({ tenantId: tenantB.tenantId as never })).resolves.toMatchObject({ name: "Settings Tenant B" });
+    });
+
+    it("turns auto-confirm off and on for the context tenant only; absent key stays (owner decision 2026-12-14)", async () => {
+      const repository = createPrismaTenantSettingsRepository(client());
+      const ctxA = { tenantId: tenantA.tenantId as never };
+      const ctxB = { tenantId: tenantB.tenantId as never };
+      await expect(repository.update(ctxA, { name: "Salon A Yeni", contactPhone: "+905550000001", autoConfirmBookings: false })).resolves.toBe("updated");
+      await expect(repository.read(ctxA)).resolves.toMatchObject({ autoConfirmBookings: false });
+      await expect(repository.read(ctxB)).resolves.toMatchObject({ autoConfirmBookings: true });
+      await expect(repository.update(ctxA, { name: "Salon A Yeni", contactPhone: "+905550000001" })).resolves.toBe("updated");
+      await expect(repository.read(ctxA)).resolves.toMatchObject({ autoConfirmBookings: false });
+      await expect(repository.update(ctxA, { name: "Salon A Yeni", contactPhone: "+905550000001", autoConfirmBookings: true })).resolves.toBe("updated");
+      await expect(repository.read(ctxA)).resolves.toMatchObject({ autoConfirmBookings: true });
     });
 
     it("returns persistence_failure for a non-E.164 phone (DB CHECK) and leaves the row unchanged", async () => {

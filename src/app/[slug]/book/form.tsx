@@ -306,6 +306,7 @@ export function PublicBookingForm({
           startAtIso: selectedSlot,
           timeZone,
           statusUrl: statusPath ? `${window.location.origin}${statusPath}` : "",
+          confirmed: "confirmed" in result && result.confirmed === true,
         });
         setSelectedSlot("");
         setSlots((current) => current.filter((slot) => slot.startAtIso !== selectedSlot));

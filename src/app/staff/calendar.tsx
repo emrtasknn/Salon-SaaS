@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 const createVariant = { kind: "staff", loadOptions: getStaffCreateOptions, listSlots: listStaffSlots, create: createStaffAppointment } as const;
 import { decideAndNotify } from "./decide";
 import { BookingContactSummary } from "../booking-contact-summary";
+import { WhatsAppMessageActions } from "../whatsapp-message-actions";
 import { haptic } from "@/lib/haptics";
 import { liveAppointmentDates } from "../_ui/calendar-marks";
 
@@ -186,6 +187,7 @@ export function StaffCalendar({ initialDate, initialRange, initialData, bell, in
           { label: "Hizmet", value: selected.serviceName },
         ]} />
         <BookingContactSummary contact={selected.bookingContact} profile={{ displayName: customerOf(selected) }} />
+        <WhatsAppMessageActions contact={selected.bookingContact} status={selected.status} startAt={selected.startAt} serviceName={selected.serviceName} nowMs={nowMs} />
         {feedback && <p role="status" className="text-subhead text-ink">{feedback}</p>}
         {(selected.status === "PENDING" || selected.status === "CONFIRMED") && <MoveStepButtons
           disabled={busy || move.saving}

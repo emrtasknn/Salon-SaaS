@@ -178,3 +178,29 @@ describe("tenant settings location fields", () => {
     expect(repository.update).not.toHaveBeenCalled();
   });
 });
+
+describe("tenant settings auto-confirm (owner decision 2026-12-14)", () => {
+  it.each([true, false])("writes autoConfirmBookings=%s when given as a boolean", async (value) => {
+    const { service, repository } = makeService();
+    await expect(service.update(identity, tenant, { name: "Salon", contactPhone: "", autoConfirmBookings: value })).resolves.toEqual({ ok: true });
+    expect(repository.update).toHaveBeenCalledWith(tenant, { name: "Salon", contactPhone: null, autoConfirmBookings: value });
+  });
+
+  it("leaves the setting unchanged when it is absent", async () => {
+    const { service, repository } = makeService();
+    await service.update(identity, tenant, { name: "Salon", contactPhone: "" });
+    expect(repository.update.mock.calls[0][1]).not.toHaveProperty("autoConfirmBookings");
+  });
+
+  it.each(["on", "true", 1, null])("rejects a non-boolean value (%s) with INVALID_AUTO_CONFIRM and writes nothing", async (value) => {
+    const { service, repository } = makeService();
+    await expect(service.update(identity, tenant, { name: "Salon", contactPhone: "", autoConfirmBookings: value })).resolves.toEqual({ ok: false, code: "INVALID_AUTO_CONFIRM" });
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it("does not let a non-admin change it", async () => {
+    const { service, repository } = makeService({ update: false });
+    await expect(service.update(identity, tenant, { name: "Salon", contactPhone: "", autoConfirmBookings: false })).resolves.toEqual({ ok: false, code: "FORBIDDEN" });
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+});

@@ -75,7 +75,7 @@ export type PublicBookingInput = Readonly<{
 
 export type PublicBookingResult =
   /** staffDisplayName: the assigned staff member (set when the server picked one for "Fark etmez"). */
-  | Readonly<{ status: "created"; appointmentId: string; statusPath: string; staffDisplayName?: string }>
+  | Readonly<{ status: "created"; appointmentId: string; statusPath: string; staffDisplayName?: string; /** True when the salon auto-confirms bookings (owner decision 2026-12-14). */ confirmed?: boolean }>
   | Readonly<{ status: "RATE_LIMITED"; retryAfterSeconds: number }>
   | Readonly<{
       status:
