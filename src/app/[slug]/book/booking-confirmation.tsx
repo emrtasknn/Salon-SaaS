@@ -11,6 +11,8 @@ export type BookingSummary = Readonly<{
   startAtIso: string;
   timeZone: string;
   statusUrl: string;
+  /** Owner decision 2026-12-14: true when the salon auto-confirms; false = waiting for approval. */
+  confirmed?: boolean;
 }>;
 
 function formatWhen(iso: string, timeZone: string) {
@@ -39,10 +41,12 @@ export function BookingConfirmation({ summary, onNewBooking }: { summary: Bookin
       <header>
         <SuccessMark className="mb-4" />
         <h1 id="booking-done-title" ref={headingRef} tabIndex={-1} className="text-large-title outline-none">
-          Randevu talebiniz alındı
+          {summary.confirmed ? "Randevunuz onaylandı" : "Randevu talebiniz alındı"}
         </h1>
         <p className="measure mt-2 text-body text-ink-muted">
-          İşletme talebinizi onayladığında size haber verilecek.
+          {summary.confirmed
+            ? "Randevu bağlantınızdan takviminize ekleyebilir, gerekirse iptal edebilirsiniz."
+            : "İşletme talebinizi onayladığında size haber verilecek."}
         </p>
       </header>
 

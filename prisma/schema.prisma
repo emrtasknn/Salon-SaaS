@@ -25,6 +25,9 @@ model Tenant {
   // Trimmed/non-blank and maps-host allowlist CHECKs live in migration 20261107100000_tenant_public_location.
   publicAddress String? @db.VarChar(300)
   mapsUrl       String? @db.VarChar(500)
+  // Owner decision 2026-12-14: public bookings are created CONFIRMED when true (default for
+  // every tenant); false keeps the manual PENDING -> CONFIRMED/REJECTED approval flow.
+  autoConfirmBookings Boolean @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   deletedAt DateTime?

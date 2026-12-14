@@ -27,6 +27,8 @@ export type TenantSettings = Readonly<{
   timezone: string;
   legal: TenantLegalSettings;
   location: TenantLocationSettings;
+  /** Owner decision 2026-12-14: public bookings are created CONFIRMED when true. */
+  autoConfirmBookings: boolean;
 }>;
 
 export type TenantSettingsRepository = Readonly<{
@@ -34,7 +36,7 @@ export type TenantSettingsRepository = Readonly<{
   update(
     tenantContext: TenantContext,
     /** A legal/location key that is absent (undefined) is left unchanged; null clears it. */
-    input: Readonly<{ name: string; contactPhone: string | null } & Partial<TenantLegalSettings> & Partial<TenantLocationSettings>>,
+    input: Readonly<{ name: string; contactPhone: string | null; autoConfirmBookings?: boolean } & Partial<TenantLegalSettings> & Partial<TenantLocationSettings>>,
   ): Promise<"updated" | "not_found" | "persistence_failure">;
 }>;
 
@@ -54,7 +56,7 @@ export type TenantSettingsUpdateResult =
   | { ok: false; code:
     | "INVALID_TENANT_NAME" | "INVALID_CONTACT_PHONE"
     | "INVALID_LEGAL_NAME" | "INVALID_LEGAL_ADDRESS" | "INVALID_KVKK_EMAIL"
-    | "INVALID_PUBLIC_ADDRESS" | "INVALID_MAPS_URL"
+    | "INVALID_PUBLIC_ADDRESS" | "INVALID_MAPS_URL" | "INVALID_AUTO_CONFIRM"
     | "FORBIDDEN" | "PERSISTENCE_FAILURE" };
 
 export function createTenantSettings(dependencies: Readonly<{
@@ -84,6 +86,8 @@ export function createTenantSettings(dependencies: Readonly<{
       input: Readonly<{
         name: unknown; contactPhone: unknown; legalName?: unknown; legalAddress?: unknown; kvkkContactEmail?: unknown;
         publicAddress?: unknown; mapsUrl?: unknown;
+        /** Absent = unchanged; otherwise must be a boolean. */
+        autoConfirmBookings?: unknown;
       }>,
     ): Promise<TenantSettingsUpdateResult> {
       try {
@@ -122,9 +126,13 @@ export function createTenantSettings(dependencies: Readonly<{
         if (!mapsUrl.ok) return { ok: false, code: "INVALID_MAPS_URL" };
         location.mapsUrl = mapsUrl.value;
       }
+      if (input.autoConfirmBookings !== undefined && typeof input.autoConfirmBookings !== "boolean") {
+        return { ok: false, code: "INVALID_AUTO_CONFIRM" };
+      }
       try {
         const result = await dependencies.repository.update(tenantContext, {
           name: name.value, contactPhone: contactPhone.value, ...legal, ...location,
+          ...(input.autoConfirmBookings !== undefined ? { autoConfirmBookings: input.autoConfirmBookings } : {}),
         });
         return result === "updated" ? { ok: true } : { ok: false, code: "PERSISTENCE_FAILURE" };
       } catch {

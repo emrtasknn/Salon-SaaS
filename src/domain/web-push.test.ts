@@ -33,6 +33,13 @@ describe("buildAppointmentCreatedPushPayload", () => {
     expect(admin.url).toBe("/admin/calendar");
   });
 
+  it("titles an auto-confirmed booking 'Yeni randevu' and keeps the same contract (owner decision 2026-12-14)", () => {
+    const payload = JSON.parse(buildAppointmentCreatedPushPayload({ ...base, role: "STAFF", confirmed: true }));
+    expect(payload.title).toBe("Yeni randevu");
+    expect(Object.keys(payload).sort()).toEqual(["body", "tag", "title", "type", "url", "v"]);
+    expect(JSON.parse(buildAppointmentCreatedPushPayload({ ...base, role: "STAFF", confirmed: false })).title).toBe("Yeni randevu talebi");
+  });
+
   it("has only the contract keys (no customer name/phone/email field)", () => {
     const payload = JSON.parse(buildAppointmentCreatedPushPayload({ ...base, role: "STAFF" }));
     expect(Object.keys(payload).sort()).toEqual(["body", "tag", "title", "type", "url", "v"]);

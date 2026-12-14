@@ -92,7 +92,8 @@ export type PushNotificationRepository = Readonly<{
     tenantContext: TenantContext,
     appointmentId: string,
   ): Promise<Readonly<{
-    appointment: Readonly<{ id: string; serviceName: string; startAt: Date; timeZone: string }>;
+    /** confirmed: the booking was auto-confirmed (owner decision 2026-12-14); absent = request. */
+    appointment: Readonly<{ id: string; serviceName: string; startAt: Date; timeZone: string; confirmed?: boolean }>;
     recipients: ReadonlyArray<Readonly<{ profileId: string; role: PushRecipientRole }>>;
   }> | null>;
   activeSubscriptions(
@@ -268,6 +269,7 @@ export function createNotificationService(
           startAt: routing.appointment.startAt,
           timeZone: routing.appointment.timeZone,
           role: recipient.role,
+          confirmed: routing.appointment.confirmed === true,
         });
         const outcomes = await Promise.all(subscriptions.map(async (subscription) => {
           let outcome: WebPushOutcome;

@@ -140,6 +140,17 @@ PENDING/CONFIRMED → CANCELLED
 
 (REJECTED documents the existing implementation in `src/domain/appointment.ts`; no semantic change.)
 
+Auto-confirm (owner decision 2026-12-14): when `Tenant.autoConfirmBookings` is true (the default
+for every tenant), a public booking is created directly as CONFIRMED; the transition rules above
+are unchanged. The flag is read in the booking transaction from the tenant row locked FOR SHARE.
+False keeps the manual flow (public booking created PENDING, staff confirms/rejects). The
+customer and staff are notified once through APPOINTMENT_CREATED, with "confirmed" texts
+(customer: `appointment-confirmed-customer`; staff/admins: `appointment-booked-staff`).
+Only a TENANT_ADMIN can change the flag (/admin/salon); existing appointments are not touched.
+Known effect: an auto-confirmed booking never enters the "Onay bekleyen" list or the bell's
+pending count; staff/admins learn of it from the Web Push / WhatsApp "Yeni randevu" message and
+the calendar.
+
 Invalid state transitions are rejected server-side.
 
 Store timestamps in UTC and convert at the application/UI boundary using an explicit tenant timezone.

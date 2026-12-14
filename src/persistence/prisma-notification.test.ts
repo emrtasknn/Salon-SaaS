@@ -154,6 +154,7 @@ describe("Prisma notification repository", () => {
   describe("recipients()", () => {
     const appointmentRow = {
       startAt: new Date("2026-11-10T11:00:00.000Z"),
+      status: "PENDING" as "PENDING" | "CONFIRMED",
       customerProfile: { id: "customer-1", displayName: "Customer", phone: "+905559999999" },
       staff: { profile: { id: "staff-1", displayName: "Staff", phone: "+905550000001" } },
       service: { name: "Kesim" },
@@ -190,6 +191,28 @@ describe("Prisma notification repository", () => {
         "appointment-created-staff",
         "appointment-created-staff",
       ]);
+    });
+
+    it("auto-confirmed booking: staff/admins get the 'new appointment' text, the customer the confirmed message (owner decision 2026-12-14)", async () => {
+      const { repository } = setup([adminMembership("admin-1", "+905550000011")], { ...appointmentRow, status: "CONFIRMED" });
+      const result = await repository.recipients(tenantContext("tenant-a"), "appointment-1", "APPOINTMENT_CREATED");
+      expect(result.map((r) => r.profileId)).toEqual(["staff-1", "customer-1", "admin-1"]);
+      expect(result.map((r) => r.templateKey)).toEqual([
+        "appointment-booked-staff",
+        "appointment-confirmed-customer",
+        "appointment-booked-staff",
+      ]);
+      expect(result[0].body).toBe("Salon A: yeni randevu: Customer — Kesim — 10.11.2026 14:00.");
+      expect(result[0].body).not.toMatch(/onay bekliyor/i);
+      expect(result[1].body).toMatch(/^Salon A: randevunuz onaylandı\./);
+      expect(result[1].templateParameters).toEqual(["Salon A", "Kesim", "10.11.2026 14:00", "Staff"]);
+      expect(result[2].templateParameters).toEqual(result[0].templateParameters);
+    });
+
+    it("auto-confirmed booking without a customer opt-in still notifies only staff/admins", async () => {
+      const { repository } = setup([], { ...appointmentRow, status: "CONFIRMED", contact: { phone: "+905550000002", whatsappOptIn: false, optOutAt: null } });
+      const result = await repository.recipients(tenantContext("tenant-a"), "appointment-1", "APPOINTMENT_CREATED");
+      expect(result.map((r) => [r.profileId, r.templateKey])).toEqual([["staff-1", "appointment-booked-staff"]]);
     });
 
     it("queries TENANT_ADMIN memberships with the tenant id from the tenant context", async () => {

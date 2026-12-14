@@ -15,6 +15,7 @@ import {
 import { MoveStepButtons, useAppointmentMove } from "../_ui/appointment-move";
 import { CreateAppointmentDialog, type CreateRequest } from "../create-appointment-dialog";
 import { BookingContactSummary } from "../booking-contact-summary";
+import { WhatsAppMessageActions } from "../whatsapp-message-actions";
 import {
   AppointmentSheet,
   DayTimeline,
@@ -374,6 +375,14 @@ export function AdminCalendar({ initialDate, initialRange, initialData, closures
             <BookingContactSummary
               contact={selected.bookingContact}
               profile={{ displayName: selected.customerDisplayName }}
+            />
+            <WhatsAppMessageActions
+              contact={selected.bookingContact}
+              status={selected.status}
+              startAt={selected.startAt}
+              serviceName={selected.serviceName}
+              staffName={selected.staffDisplayName}
+              nowMs={nowMs}
             />
             {feedback && (
               <p role="status" className="text-subhead text-ink">

@@ -197,6 +197,21 @@ describeDatabase("Prisma public booking tenant isolation integration", () => {
     }]);
   });
 
+  it("creates the booking CONFIRMED by default (Tenant.autoConfirmBookings default true; owner decision 2026-12-14)", async () => {
+    if (!pool) throw new Error("Database pool was not initialized");
+    const setting = await pool.query('SELECT "autoConfirmBookings" FROM "Tenant" WHERE "id" = $1', [tenantB.tenantId]);
+    expect(setting.rows).toEqual([{ autoConfirmBookings: true }]);
+    const result = await createRepository().create(
+      { tenantId: tenantB.tenantId as never },
+      // 17:00 is a slot no other test in this file books.
+      { ...bookingInput(tenantB.serviceId, tenantB.staffId, `tenant-b-auto-${randomUUID()}@example.test`, tenantB), startAt: localWallTimeToUtc(bookingDate, 17 * 60, "Europe/Istanbul") },
+    );
+    expect(result).toMatchObject({ status: "created", appointmentStatus: "CONFIRMED" });
+    if (typeof result !== "object" || result.status !== "created") throw new Error("Expected a created booking result");
+    const persisted = await pool.query('SELECT "status"::text AS "status" FROM "Appointment" WHERE "id" = $1', [result.appointmentId]);
+    expect(persisted.rows).toEqual([{ status: "CONFIRMED" }]);
+  });
+
   it("rejects Tenant B's service ID in Tenant A context without creating a customer", async () => {
     const email = `cross-service-${randomUUID()}@example.test`;
     const result = await createRepository().create(

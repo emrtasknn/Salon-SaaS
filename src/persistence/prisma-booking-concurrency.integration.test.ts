@@ -210,7 +210,8 @@ describeDatabase("concurrent same-slot booking integration (WP-11)", () => {
     expect(winners(results)).toHaveLength(1);
     expect(results.filter((r) => r.status === "SLOT_UNAVAILABLE")).toHaveLength(PARALLEL - 1);
     const rows = await appointmentsOn(tenantA, publicMonday);
-    expect(rows).toEqual([{ id: winnerId(results), status: "PENDING", tokens: 1, contacts: 1 }]);
+    // Owner decision 2026-12-14: tenants auto-confirm public bookings by default (column default true).
+    expect(rows).toEqual([{ id: winnerId(results), status: "CONFIRMED", tokens: 1, contacts: 1 }]);
   });
 
   it(`staff/admin createOnBehalf: ${PARALLEL} parallel creates for one slot -> exactly one CREATED, others SLOT_UNAVAILABLE`, async () => {

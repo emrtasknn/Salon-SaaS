@@ -439,25 +439,31 @@ describeDatabase("ClosureDate tenant isolation + booking re-check integration (W
     });
 
     it("existing appointments -> has_appointments unless confirmed; confirming never cancels them", async () => {
-      const booking = createPrismaBookingRepository(client());
-      const publicBooking = createPrismaPublicBookingRepository(client());
-      await expect(booking.createAppointment(ctx(tenantA), onBehalfInput(tenantA, localWallTimeToUtc(impactMonday, 10 * 60, TZ))))
-        .resolves.toMatchObject({ status: "created" });
-      await expect(publicBooking.create(ctx(tenantA), publicInput(tenantA, localWallTimeToUtc(impactMonday, 12 * 60, TZ))))
-        .resolves.toMatchObject({ status: "created" });
-      const before = await appointmentsOn(tenantA.tenantId, impactMonday);
-      expect(before.map((a) => a.status)).toEqual(["CONFIRMED", "PENDING"]);
+      // This case needs a PENDING public booking: turn auto-confirm off (owner decision 2026-12-14).
+      await db().query('UPDATE "Tenant" SET "autoConfirmBookings" = false WHERE "id" = $1', [tenantA.tenantId]);
+      try {
+        const booking = createPrismaBookingRepository(client());
+        const publicBooking = createPrismaPublicBookingRepository(client());
+        await expect(booking.createAppointment(ctx(tenantA), onBehalfInput(tenantA, localWallTimeToUtc(impactMonday, 10 * 60, TZ))))
+          .resolves.toMatchObject({ status: "created" });
+        await expect(publicBooking.create(ctx(tenantA), publicInput(tenantA, localWallTimeToUtc(impactMonday, 12 * 60, TZ))))
+          .resolves.toMatchObject({ status: "created" });
+        const before = await appointmentsOn(tenantA.tenantId, impactMonday);
+        expect(before.map((a) => a.status)).toEqual(["CONFIRMED", "PENDING"]);
 
-      const warned = await createClosure(tenantA, impactMonday, false);
-      expect(warned).toMatchObject({ status: "has_appointments" });
-      if (typeof warned === "object" && warned.status === "has_appointments") {
-        expect(warned.appointments.map((a) => a.id).sort()).toEqual(before.map((a) => a.id).sort());
+        const warned = await createClosure(tenantA, impactMonday, false);
+        expect(warned).toMatchObject({ status: "has_appointments" });
+        if (typeof warned === "object" && warned.status === "has_appointments") {
+          expect(warned.appointments.map((a) => a.id).sort()).toEqual(before.map((a) => a.id).sort());
+        }
+        await expect(closureRows(tenantA.tenantId, impactMonday)).resolves.toEqual([]);
+
+        await expect(createClosure(tenantA, impactMonday, true)).resolves.toMatchObject({ status: "created" });
+        await expect(closureRows(tenantA.tenantId, impactMonday)).resolves.toHaveLength(1);
+        await expect(appointmentsOn(tenantA.tenantId, impactMonday)).resolves.toEqual(before);
+      } finally {
+        await db().query('UPDATE "Tenant" SET "autoConfirmBookings" = true WHERE "id" = $1', [tenantA.tenantId]);
       }
-      await expect(closureRows(tenantA.tenantId, impactMonday)).resolves.toEqual([]);
-
-      await expect(createClosure(tenantA, impactMonday, true)).resolves.toMatchObject({ status: "created" });
-      await expect(closureRows(tenantA.tenantId, impactMonday)).resolves.toHaveLength(1);
-      await expect(appointmentsOn(tenantA.tenantId, impactMonday)).resolves.toEqual(before);
     });
 
     it("rejects a past local date", async () => {

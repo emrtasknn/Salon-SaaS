@@ -102,6 +102,8 @@ export type PushPayloadInput = Readonly<{
   startAt: Date;
   timeZone: string;
   role: PushRecipientRole;
+  /** Auto-confirmed booking (owner decision 2026-12-14): "Yeni randevu" instead of "Yeni randevu talebi". */
+  confirmed?: boolean;
 }>;
 
 /**
@@ -113,7 +115,7 @@ export function buildAppointmentCreatedPushPayload(input: PushPayloadInput): str
   const build = (serviceName: string) => JSON.stringify({
     v: 1,
     type: "APPOINTMENT_CREATED",
-    title: "Yeni randevu talebi",
+    title: input.confirmed === true ? "Yeni randevu" : "Yeni randevu talebi",
     body: `${serviceName} — ${time}`,
     url: input.role === "TENANT_ADMIN" ? "/admin/calendar" : "/staff/appointments",
     tag: `appt-${input.appointmentId}`,
