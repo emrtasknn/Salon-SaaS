@@ -29,13 +29,12 @@
 
 ## Migration status
 - Pilot: applied 2026-12-14 (manual method, owner-approved), verified; PR labelled `pilot-migrated`.
-- Staging: NOT applied — DB unreachable (connection timeout) during the session. Apply when reachable.
+- Staging: applied 2026-12-14 ~21:40 (manual method) after the DB came back; verified.
 
 ## Open risks
 - Meta template `appointment-booked-staff` does not exist yet: staff WhatsApp for auto-confirmed bookings is FAILED until it is created and added to `WHATSAPP_TEMPLATES_JSON` (Web Push still works).
-- Staging app (deploys from main) needs the migration before it can take bookings.
 - CREATED text is chosen from the status at send time (rare race if the appointment changes before publish).
 - wa.me time uses the panel's fixed Europe/Istanbul zone (same as the rest of the panel).
 
 ## Next task
-- Apply the migration on staging; create the Meta template `appointment-booked-staff`; optional "Bugünün hatırlatmaları" list.
+- Meta: no production WhatsApp account yet (only a test account); templates incl. `appointment-booked-staff` wait for a real sender number; optional "Bugünün hatırlatmaları" list.
