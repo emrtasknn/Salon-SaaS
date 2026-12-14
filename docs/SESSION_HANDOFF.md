@@ -27,11 +27,15 @@
 - Auto-confirm default ON for every tenant — owner, 2026-12-14 — `docs/PROJECT_GOVERNANCE.md` §7.
 - wa.me links follow the WP-10 opt-in rule (OPTED_IN only).
 
+## Migration status
+- Pilot: applied 2026-12-14 (manual method, owner-approved), verified; PR labelled `pilot-migrated`.
+- Staging: NOT applied — DB unreachable (connection timeout) during the session. Apply when reachable.
+
 ## Open risks
 - Meta template `appointment-booked-staff` does not exist yet: staff WhatsApp for auto-confirmed bookings is FAILED until it is created and added to `WHATSAPP_TEMPLATES_JSON` (Web Push still works).
-- Migration must be applied before the app deploy.
+- Staging app (deploys from main) needs the migration before it can take bookings.
 - CREATED text is chosen from the status at send time (rare race if the appointment changes before publish).
 - wa.me time uses the panel's fixed Europe/Istanbul zone (same as the rest of the panel).
 
 ## Next task
-- Owner: create the Meta template; apply migration on Pilot after CI is green; optional "Bugünün hatırlatmaları" list.
+- Apply the migration on staging; create the Meta template `appointment-booked-staff`; optional "Bugünün hatırlatmaları" list.
